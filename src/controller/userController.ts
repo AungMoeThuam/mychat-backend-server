@@ -10,14 +10,6 @@ import friendshipmodel from "../model/friendshipModel";
 import { mongoose } from "../config/dbConnection";
 import { CustomRequest } from "../utils/types";
 
-interface User {
-  firstName: string;
-  lastName: string;
-  email: string;
-  phone: string;
-  password: string;
-}
-
 // Rejects objects such as { $ne: null } that MongoDB would treat as operators
 const isFilledString = (value: unknown) =>
   typeof value === "string" && value.trim() !== "";
@@ -25,23 +17,19 @@ const isFilledString = (value: unknown) =>
 const userController = {
   registerUser: async function (req: Request, res: Response) {
     try {
-      let validate = [req.body.email, req.body.password].every(isFilledString);
-      if (Object.keys(req.body).length === 0) {
-        validate = false;
-      }
-      const newUser: User = req.body;
+      const { name, email, password } = req.body;
 
-      for (const a in newUser) {
-        if (a != "phone" && !newUser[a].trim()) validate = false;
-      }
-
-      if (!validate) {
+      if (![name, email, password].every(isFilledString)) {
         return res
           .status(400)
           .json(ErrorResponse("information not completed!"));
       }
 
-      const { data, error } = await userService.register(newUser);
+      const { data, error } = await userService.register({
+        name,
+        email,
+        password,
+      });
       if (error) return res.status(400).json(ErrorResponse(error.message));
 
       const token = createToken(data);
@@ -106,18 +94,20 @@ const userController = {
     }
   },
 
-  getUser: async function (req: Request<{ id: string }>, res: Response) {
+  getUser: async function (req: CustomRequest, res: Response) {
     try {
-      const userId = req.params.id;
+      const userId = req.params.id.toString();
       const { data, error } = await userService.getUser(userId);
 
       if (error) return res.status(404).json(ErrorResponse(error.message));
 
       if (!data) return res.status(404).json(ErrorResponse("Not found!"));
 
+      const isOwnAccount = data._id.toString() === req.encodedToken._id;
+
       return res.status(200).json({
         _id: data._id,
-        email: data.email,
+        email: isOwnAccount ? data.email : undefined,
         name: data.name,
         phone: data.phone,
       });

@@ -53,16 +53,8 @@ async function ioConnection(
       if (isThereAnyUnreadMessages.length > 0) {
         await messagemodel.updateMany(
           {
-            $or: [
-              {
-                receiverId: id,
-                deliveryStatus: 0,
-              },
-              {
-                senderId: id,
-                deliveryStatus: 0,
-              },
-            ],
+            receiverId: id,
+            deliveryStatus: 0,
           },
           {
             deliveryStatus: 1,

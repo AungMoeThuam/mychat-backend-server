@@ -126,11 +126,11 @@ After 10 failed logins for one account from one address within 15 minutes, or 10
 
 | Method | Path | Input |
 | --- | --- | --- |
-| GET | `/api/user/:id` | User ID in the path |
+| GET | `/api/user/:id` | User ID in the path. The email is returned only for the token's own user |
 | POST | `/api/users/search` | **Query string:** `name` |
-| PUT | `/api/user/name/update` | `userId`, `newUsername` |
-| PUT | `/api/user/password/update` | `userId`, `oldPassword`, `newPassword` |
-| PUT | `/api/user/email/update` | `userId`, `oldEmail`, `newEmail`, `password` |
+| PUT | `/api/user/name/update` | `newUsername` |
+| PUT | `/api/user/password/update` | `oldPassword`, `newPassword` |
+| PUT | `/api/user/email/update` | `oldEmail`, `newEmail`, `password` |
 
 ### Friends
 
@@ -256,7 +256,6 @@ These describe the current code. Review the security items before deploying it p
 
 **Security**
 
-- Passwords are stored and compared in plain text.
 - Failed logins are counted in memory, so the counts are lost on restart and are not shared between server instances.
 - Files under `/resources` can be opened without a token.
 - `/api/fileupload` accepts any file type.

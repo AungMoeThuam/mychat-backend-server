@@ -14,11 +14,9 @@ interface SearchPeopleParameter {
   theUserWhoSearchID: string;
 }
 
-interface User {
-  firstName: string;
-  lastName: string;
+interface NewUser {
+  name: string;
   email: string;
-  phone: string;
   password: string;
 }
 
@@ -138,10 +136,11 @@ export const userService = {
       return ErrorServiceResult(error);
     }
   },
-  register: async function (newUser: User) {
+  register: async function (newUser: NewUser) {
     try {
+      const { name, email } = newUser;
       const password = await bcrypt.hash(newUser.password, SALT_ROUNDS);
-      const user = await usermodel.create({ ...newUser, password });
+      const user = await usermodel.create({ name, email, password });
       const result = await user.save();
 
       return SuccessServiceResult(result);
