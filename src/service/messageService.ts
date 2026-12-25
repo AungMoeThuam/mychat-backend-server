@@ -4,10 +4,9 @@ import {
   ErrorServiceResult,
   SuccessServiceResult,
 } from "../utils/serviceResult";
-import fs from "fs/promises";
 import friendshipmodel from "../model/friendshipModel";
 import messagemodel from "../model/messageModel";
-import { fileStoragePath } from "../utils/fileStoragePath";
+import { fileService } from "./fileService";
 
 type getMessagesParameter = {
   roomId: string;
@@ -204,8 +203,12 @@ const messageService = {
       });
       if (result === null) return ErrorServiceResult("message not found!");
 
-      if (result.type !== "text") {
-        await fs.rm(fileStoragePath + "/chats/" + result.content);
+      //keep the file while another message still uses it
+      if (
+        result.type !== "text" &&
+        !(await messagemodel.exists({ content: result.content }))
+      ) {
+        await fileService.deleteFile("chats", result.content);
       }
 
       return SuccessServiceResult(result);

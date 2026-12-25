@@ -164,9 +164,8 @@ Fetching messages also marks the current user's unread messages in that room as 
 
 | Method | Path | Input |
 | --- | --- | --- |
-| POST | `/api/fileupload` | Raw file as the body, with its name in the `x-filename` header |
-| POST | `/api/profileupload` | `multipart/form-data` with `userId` and an `uploadPhoto` file (JPEG, PNG, WebP, GIF or SVG) |
-| GET | `/api/videoplay/:videoname` | `Range` header (see [Known limitations](#known-limitations)) |
+| POST | `/api/fileupload` | Raw file as the body, up to 100 MB, with its name in the `x-filename` header. The name cannot contain a path or belong to an existing file |
+| POST | `/api/profileupload` | `multipart/form-data` with an `uploadPhoto` file (JPEG, PNG, WebP, GIF or SVG, up to 5 MB) |
 
 `/api/fileupload` only stores the file. To send it in a chat, emit a `message` event with the filename as `content`. Files ending in `.mp4` are compressed before the response is sent; other files are saved as they are.
 
@@ -255,11 +254,10 @@ These describe the current code. Review the security items before deploying it p
 - Passwords are stored and compared in plain text.
 - JWTs have no expiry.
 - Files under `/resources` can be opened without a token.
-- `/api/fileupload` uses the `x-filename` value as a path without sanitising it, and sets no file type or size limit.
+- `/api/fileupload` accepts any file type.
 
 **Functionality**
 
-- `GET /api/videoplay/:videoname` reads from `src/storage/chats`, but uploads are saved in `storage/chats`. Use `/resources/chats/<filename>` instead.
 - `GET /api/messages/:roomId` ignores the path parameter and reads the request body. Use `POST /api/messages` instead.
 - Online users and sockets are kept in memory, so presence is lost on restart and is not shared between server instances.
 

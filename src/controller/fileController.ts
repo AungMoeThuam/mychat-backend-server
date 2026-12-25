@@ -1,37 +1,69 @@
 import { Request, Response } from "express";
 import fs from "fs";
-import fsPromise from "fs/promises";
+import { Transform } from "stream";
+import { pipeline } from "stream/promises";
 import multer, { MulterError } from "multer";
-import { ErrorResponse, SuccessResponse } from "../utils/helper";
+import { ErrorResponse } from "../utils/helper";
 import usermodel from "../model/userModel";
 import { Worker } from "worker_threads";
 import path from "path";
 import { fileStoragePath } from "../utils/fileStoragePath";
 import { CustomRequest } from "../utils/types";
-const imageTypes = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "image/svg+xml",
-];
+import { fileService } from "../service/fileService";
+
+const MAX_PROFILE_PHOTO_SIZE = 5 * 1024 * 1024; // 5 MB
+const MAX_CHAT_FILE_SIZE = 100 * 1024 * 1024; // 100 MB
+const CHAT_FILE_TOO_LARGE = "file size should not exceed 100 MB!";
+
+const imageExtensions = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+  "image/svg+xml": ".svg",
+};
+
+// Stops uploads that do not declare their size in advance
+function limitFileSize() {
+  let size = 0;
+  return new Transform({
+    transform(chunk, encoding, callback) {
+      size += chunk.length;
+      if (size > MAX_CHAT_FILE_SIZE) callback(new Error(CHAT_FILE_TOO_LARGE));
+      else callback(null, chunk);
+    },
+  });
+}
+
+function compressVideo(fileName: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const worker = new Worker(
+      path.join(__dirname, "../worker-threads/fileCompressingWorker.js"),
+      { workerData: { fileName } }
+    );
+    worker.on("message", (isCompressed) => resolve(isCompressed === true));
+    worker.on("error", (error) => {
+      console.log("err in worker", error);
+      resolve(false);
+    });
+  });
+}
 
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    console.log("d is ", fileStoragePath);
-
     cb(null, fileStoragePath + "/profiles");
   },
   filename: function (req, file, cb) {
     const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-    cb(null, file.fieldname + "-" + uniqueSuffix + "-" + file.originalname);
+    cb(null, file.fieldname + "-" + uniqueSuffix + imageExtensions[file.mimetype]);
   },
 });
 
 let m = multer({
   storage,
+  limits: { fileSize: MAX_PROFILE_PHOTO_SIZE },
   fileFilter: (req, file, cb) => {
-    if (!imageTypes.includes(file.mimetype)) {
+    if (!Object.hasOwn(imageExtensions, file.mimetype)) {
       cb(
         new Error(
           "file type not allowed! File format should be JPG, JPEG, PNG, SVG, GIF or WebP files."
@@ -45,10 +77,18 @@ let upload = m.single("uploadPhoto");
 const fileController = {
   uploadProfilePhoto: async function (req: CustomRequest, res: Response) {
     upload(req, res, async function (err) {
+      if (err instanceof MulterError && err.code === "LIMIT_FILE_SIZE")
+        return res
+          .status(413)
+          .json(ErrorResponse("file size should not exceed 5 MB!"));
+
       if (err instanceof MulterError)
         return res.status(500).json(ErrorResponse("Multer error!"));
 
       if (err) return res.status(500).json(ErrorResponse(err.message));
+
+      if (!req.file)
+        return res.status(400).json(ErrorResponse("photo is missing!"));
 
       try {
         let file = req.file;
@@ -77,10 +117,7 @@ const fileController = {
           }
         ).select("-password");
 
-        if (oldResult.profilePhoto.path !== undefined)
-          await fsPromise.rm(
-            fileStoragePath + "/profiles/" + oldResult.profilePhoto.path
-          );
+        await fileService.deleteFile("profiles", oldResult.profilePhoto.path);
 
         return res.status(200).json(result);
       } catch (error) {
@@ -89,76 +126,43 @@ const fileController = {
     });
   },
   uploadFile: async function (req: Request, res: Response) {
-    let fileName = req.headers["x-filename"].toString();
-    let extension = path.extname(fileName);
+    const fileName = req.headers["x-filename"];
+    if (!fileService.isSafeFileName(fileName))
+      return res.status(400).json(ErrorResponse("invalid file name!"));
 
-    let isImageFile = extension !== ".mp4";
-    const wr = isImageFile
-      ? fs.createWriteStream(`${fileStoragePath}/chats/${fileName}`)
-      : fs.createWriteStream(`${fileStoragePath}/temp/${fileName}`);
-    req.pipe(wr).on("finish", () => {
-      if (isImageFile) {
-        return res.status(200).json({ status: "success" });
-      }
+    if (Number(req.headers["content-length"]) > MAX_CHAT_FILE_SIZE)
+      return res.status(413).json(ErrorResponse(CHAT_FILE_TOO_LARGE));
 
-      let workerFilePath = path.join(
-        __dirname,
-        "../",
-        "/worker-threads/fileCompressingWorker.js"
-      );
-      let worker = new Worker(workerFilePath, {
-        workerData: {
-          fileName: fileName,
-        },
-      });
+    const isVideoFile = path.extname(fileName) === ".mp4";
+    const uploadFolder = isVideoFile ? "temp" : "chats";
+    if (fs.existsSync(fileService.getFilePath("chats", fileName)))
+      return res.status(409).json(ErrorResponse("file already exists!"));
 
-      worker.on("message", async (value) => {
-        console.log("work message event", value);
-
-        if (value === true) {
-          await fsPromise.unlink(`${fileStoragePath}/temp/${fileName}`);
-          return res.status(200).json({ status: "success" });
-        }
-
-        fs.unlink(`${fileStoragePath}/temp/${fileName}`, () =>
-          res.status(404).json({ error: "error in file upload!" })
-        );
-      });
-
-      worker.on("error", (err) => {
-        console.log("err in worker", err);
-        return fs.unlink(`${fileStoragePath}/temp/${fileName}`, () =>
-          res.status(404).json({ error: "error in file upload!" })
-        );
-      });
-    });
-  },
-
-  serveFile: async function (req: Request, res: Response) {
     try {
-      const { videoname } = req.params;
+      await pipeline(
+        req,
+        limitFileSize(),
+        // "wx" fails instead of replacing an existing file
+        fs.createWriteStream(fileService.getFilePath(uploadFolder, fileName), {
+          flags: "wx",
+        })
+      );
+    } catch (error) {
+      if (error.code === "EEXIST")
+        return res.status(409).json(ErrorResponse("file already exists!"));
 
-      const range = req.headers.range;
-      if (!range) {
-        res.status(400).send("Requires Range header");
-      }
-      const videoPath = "./src/storage/chats/" + videoname;
-      const videoSize = fs.statSync(videoPath).size;
-      const CHUNK_SIZE = 10 ** 6;
-      const start = Number(range.replace(/\D/g, ""));
-      const end = Math.min(start + CHUNK_SIZE, videoSize - 1);
-      const contentLength = end - start + 1;
-      const headers = {
-        "Content-Range": `bytes ${start}-${end}/${videoSize}`,
-        "Accept-Ranges": "bytes",
-        "Content-Length": contentLength,
-        // "Content-Type": "video/mp4",
-        "Content-Type": "video/quicktime",
-      };
-      res.writeHead(206, headers);
-      const videoStream = fs.createReadStream(videoPath, { start, end });
-      videoStream.pipe(res);
-    } catch (error) {}
+      await fileService.deleteFile(uploadFolder, fileName);
+      return res.status(500).json(ErrorResponse("error in file upload!"));
+    }
+
+    if (!isVideoFile) return res.status(200).json({ status: "success" });
+
+    const isCompressed = await compressVideo(fileName);
+    await fileService.deleteFile("temp", fileName);
+    if (isCompressed) return res.status(200).json({ status: "success" });
+
+    await fileService.deleteFile("chats", fileName);
+    return res.status(404).json(ErrorResponse("error in file upload!"));
   },
 };
 

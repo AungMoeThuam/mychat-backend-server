@@ -45,8 +45,26 @@ app.use((req, res, next) => {
 
 db();
 setupStorageFolder();
-app.use("/resources/chats", express.static(fileStoragePath + "/chats/"));
-app.use("/resources/profiles", express.static(fileStoragePath + "/profiles/"));
+
+// Uploaded files must not run scripts in the browser. PDFs are left out because
+// browsers cannot display them in a sandbox.
+const staticOptions = {
+  setHeaders: (res: http.ServerResponse, filePath: string) => {
+    if (!filePath.toLowerCase().endsWith(".pdf"))
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+      );
+  },
+};
+app.use(
+  "/resources/chats",
+  express.static(fileStoragePath + "/chats/", staticOptions)
+);
+app.use(
+  "/resources/profiles",
+  express.static(fileStoragePath + "/profiles/", staticOptions)
+);
 
 app.get("/server", (req, res) =>
   res.status(200).json({ message: "server is running!" })
