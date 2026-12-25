@@ -56,6 +56,7 @@ SECRETKEY=replace_with_a_long_random_string
 | `DB_NAME` | Database name, appended to `DB_URL` |
 | `DB_USERNAME`, `DB_PASSWORD` | MongoDB credentials |
 | `SECRETKEY` | Secret used to sign and verify JWTs |
+| `TRUST_PROXY` | Optional. Number of proxies in front of the server, for example `1`. Set it when the server runs behind a proxy, so the login limit sees each visitor's own address |
 
 ### Run
 
@@ -117,7 +118,9 @@ Bodies are JSON unless noted.
 | POST | `/api/user/register` | `name`, `email`, `password` |
 | POST | `/api/user/login` | `email`, `password` |
 
-Both return `token`, `currentUserId`, `profilePhoto` and `username`.
+Both return `token`, `currentUserId`, `profilePhoto` and `username`. The token expires after 7 days.
+
+After 10 failed logins for one account from one address within 15 minutes, or 100 for any accounts, further logins from that address are refused with status `429`.
 
 ### Users
 
@@ -176,10 +179,12 @@ Most errors use this format:
 ```json
 {
   "status": "error",
-  "errorCode": 333,
+  "errorCode": 444,
   "error": "Missing Authorization header!"
 }
 ```
+
+A missing, invalid or expired token returns status `401` with error code `444`, which means the user must log in again.
 
 `doc/errorCode.txt` defines the codes by layer: `111` model, `222` service, `333` controller. Many handlers return the default `333` even when the error came from the service layer.
 
@@ -252,7 +257,7 @@ These describe the current code. Review the security items before deploying it p
 **Security**
 
 - Passwords are stored and compared in plain text.
-- JWTs have no expiry.
+- Failed logins are counted in memory, so the counts are lost on restart and are not shared between server instances.
 - Files under `/resources` can be opened without a token.
 - `/api/fileupload` accepts any file type.
 

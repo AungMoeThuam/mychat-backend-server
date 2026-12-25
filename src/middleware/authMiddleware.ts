@@ -1,25 +1,30 @@
 import { NextFunction, Response } from "express";
 import { CustomRequest } from "../utils/types";
 import { ErrorResponse } from "../utils/helper";
-import jwt from "jsonwebtoken";
+import { verifyToken } from "../utils/token";
+
+const AUTH_ERROR_CODE = 444; // tells the client to log in again
 
 function authMiddleware(req: CustomRequest, res: Response, next: NextFunction) {
   if (!req.headers.authorization)
-    return res.status(401).json(ErrorResponse("Missing Authorization header!"));
+    return res
+      .status(401)
+      .json(ErrorResponse("Missing Authorization header!", AUTH_ERROR_CODE));
 
   let accessToken = req.headers.authorization.split(" ")[1];
   if (!accessToken)
-    return res.status(401).json(ErrorResponse("Missing Auth token!"));
+    return res
+      .status(401)
+      .json(ErrorResponse("Missing Auth token!", AUTH_ERROR_CODE));
 
   try {
-    let decodedToken = jwt.verify(accessToken, process.env.SECRETKEY);
-    req.encodedToken = decodedToken as {
-      _id: string;
-      name: string;
-      iat: number; // the issued timestamp of the jwt token
-    };
+    req.encodedToken = verifyToken(accessToken);
   } catch (error) {
-    return res.status(500).json(ErrorResponse(error.message));
+    return res
+      .status(401)
+      .json(
+        ErrorResponse("Login expired! Please log in again.", AUTH_ERROR_CODE)
+      );
   }
   next();
 }

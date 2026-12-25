@@ -18,6 +18,9 @@ import setupStorageFolder from "./config/setupFileStorageFolder";
 dotenv.config();
 
 const app = express();
+// Behind a proxy, the login limit needs the visitor's address, not the proxy's
+if (process.env.TRUST_PROXY)
+  app.set("trust proxy", Number(process.env.TRUST_PROXY));
 const server = http.createServer(app);
 const socketio = new Server(server, {
   path: "/io/",

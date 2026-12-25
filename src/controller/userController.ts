@@ -4,7 +4,7 @@ import {
   ErrorResponse,
   HttpErrorResponse,
 } from "../utils/helper";
-import jwt from "jsonwebtoken";
+import { createToken } from "../utils/token";
 import { userService } from "../service/userService";
 import friendshipmodel from "../model/friendshipModel";
 import { mongoose } from "../config/dbConnection";
@@ -44,10 +44,7 @@ const userController = {
       const { data, error } = await userService.register(newUser);
       if (error) return res.status(400).json(ErrorResponse(error.message));
 
-      let token = jwt.sign(
-        { _id: data._id, name: data.name },
-        process.env.SECRETKEY
-      );
+      const token = createToken(data);
 
       return res.status(201).json({
         token,
@@ -78,10 +75,7 @@ const userController = {
       if (data === null)
         return res.status(404).json(ErrorResponse("Wrong information! !"));
 
-      let token = jwt.sign(
-        { _id: data._id, name: data.name },
-        process.env.SECRETKEY
-      );
+      const token = createToken(data);
 
       return res.status(200).json({
         token,
