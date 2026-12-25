@@ -6,28 +6,36 @@ import {
   SuccessServiceResult,
 } from "../utils/serviceResult";
 
+// currentUserId must always be the user from the verified login token
 interface FriendshipActionParameter {
-  requesterId: string;
-  receipentId: string;
   friendshipId: string;
+  currentUserId: string;
 }
 
-interface UnFriendActionParameter {
-  friendId: string;
-  userId: string;
-  friendshipId?: string;
+interface RequestServiceParameter {
+  currentUserId: string;
+  receipentId: string;
 }
 
 interface BlockServiceParameter {
-  friendshipId: string;
+  friendshipId?: string;
   currentUserId: string;
   friendId: string;
 }
 
-interface UnblockServiceParameter {
-  friendshipId: string;
-  currentUserId: string;
-}
+const belongsTo = (userId: string) => ({
+  $or: [{ initiatorId: userId }, { receiverId: userId }],
+});
+
+const between = (userId: string, otherUserId: string) => ({
+  $or: [
+    { initiatorId: userId, receiverId: otherUserId },
+    { initiatorId: otherUserId, receiverId: userId },
+  ],
+});
+
+const CONFLICT_MESSAGE =
+  "There is a conflict concurrent request! try refresh!";
 
 export const friendshipService = {
   checkFriendOrNot: async function (
@@ -70,158 +78,120 @@ export const friendshipService = {
     }
   },
 
-  request: async function (requestServiceParameter: FriendshipActionParameter) {
-    const { requesterId, receipentId, friendshipId } = requestServiceParameter;
-    let result: any;
+  areFriends: async function (userId: string, otherUserId: unknown) {
+    if (
+      typeof otherUserId !== "string" ||
+      !mongoose.isValidObjectId(otherUserId)
+    )
+      return false;
+
+    const friendship = await friendshipmodel.exists({
+      ...between(userId, otherUserId),
+      status: 3,
+    });
+    return friendship !== null;
+  },
+
+  request: async function (requestServiceParameter: RequestServiceParameter) {
+    const { currentUserId, receipentId } = requestServiceParameter;
 
     try {
-      result = await friendshipmodel.findOne({
-        $or: [
-          {
-            initiatorId: requesterId,
-            receiverId: receipentId,
-          },
-          {
-            initiatorId: receipentId,
-            receiverId: requesterId,
-          },
-        ],
-        status: { $in: [1, 4, 2] },
-      });
+      const friendship = await friendshipmodel.findOne(
+        between(currentUserId, receipentId)
+      );
 
-      if (result == null) {
-        result = await friendshipmodel.create({
+      if (friendship === null) {
+        const result = await friendshipmodel.create({
           receiverId: receipentId,
-          initiatorId: requesterId,
+          initiatorId: currentUserId,
           status: 1,
         });
-      } else if (result.status === 1 || result.status === 2) {
+        return SuccessServiceResult(result);
+      }
+
+      //only a previous friendship can be requested again
+      if (friendship.status !== 4)
         return ErrorServiceResult("cannot process the request at the moment!");
-      } else {
-        result = await friendshipmodel.updateOne(result, {
+
+      const result = await friendshipmodel.updateOne(
+        { _id: friendship._id },
+        {
           $set: {
             receiverId: receipentId,
-            initiatorId: requesterId,
+            initiatorId: currentUserId,
             status: 1,
           },
-        });
-      }
+        }
+      );
 
       return SuccessServiceResult(result);
     } catch (error) {
       return ErrorServiceResult(error);
     }
   },
+  //only the person who received the request can accept it
   accept: async function (acceptServiceParameter: FriendshipActionParameter) {
-    const { receipentId, requesterId, friendshipId } = acceptServiceParameter;
-    let result: any;
+    const { friendshipId, currentUserId } = acceptServiceParameter;
 
     try {
-      console.log(friendshipId);
-      result = await friendshipmodel.findOne({
+      const result = await friendshipmodel.findOneAndUpdate(
+        { _id: friendshipId, status: 1, receiverId: currentUserId },
+        { $set: { status: 3 } }
+      );
+      if (result === null) return ErrorServiceResult(CONFLICT_MESSAGE);
+
+      return SuccessServiceResult(result);
+    } catch (error) {
+      return ErrorServiceResult(error);
+    }
+  },
+  //the receiver rejects a request, or the requester cancels it
+  reject: async function (rejectServiceParameter: FriendshipActionParameter) {
+    const { friendshipId, currentUserId } = rejectServiceParameter;
+
+    try {
+      const result = await friendshipmodel.findOneAndDelete({
         _id: friendshipId,
         status: 1,
+        ...belongsTo(currentUserId),
       });
-      if (result === null) {
-        return ErrorServiceResult(
-          "There is a conflict friend action! try refresh!"
-        );
-      }
-      result = await friendshipmodel.updateOne(
-        {
-          _id: friendshipId,
-        },
-        {
-          $set: {
-            status: 3,
-          },
-        }
-      );
+      if (result === null) return ErrorServiceResult(CONFLICT_MESSAGE);
 
       return SuccessServiceResult(result);
     } catch (error) {
       return ErrorServiceResult(error);
     }
   },
-  reject: async function (rejectServiceParameter: FriendshipActionParameter) {
-    const { requesterId, receipentId, friendshipId } = rejectServiceParameter;
-    let result: any;
+  unfriend: async function (
+    unfriendServiceParameter: FriendshipActionParameter
+  ) {
+    const { friendshipId, currentUserId } = unfriendServiceParameter;
+
     try {
-      console.log(friendshipId);
-      result = await friendshipmodel.findOne({
-        _id: friendshipId,
-      });
-
-      if (result == null || result.status === 3)
-        return ErrorServiceResult(
-          `There is b a conflict concurrent request! try refresh! `
-        );
-
-      if (result.status !== 4)
-        result = await friendshipmodel.deleteOne({
-          _id: friendshipId,
-        });
-      else
-        result = await friendshipmodel.updateOne(
-          {
-            _id: friendshipId,
-          },
-          {
-            $set: {
-              status: 4,
-            },
-          }
-        );
+      const result = await friendshipmodel.findOneAndUpdate(
+        { _id: friendshipId, status: 3, ...belongsTo(currentUserId) },
+        { $set: { status: 4 } }
+      );
+      if (result === null) return ErrorServiceResult(CONFLICT_MESSAGE);
 
       return SuccessServiceResult(result);
     } catch (error) {
       return ErrorServiceResult(error);
     }
   },
-  unfriend: async function (unfriendServiceParameter: UnFriendActionParameter) {
-    const { friendId, userId, friendshipId } = unfriendServiceParameter;
-    let result: any;
-    try {
-      result = await friendshipmodel.findOne({
-        status: 3,
-        _id: friendshipId,
-      });
-      if (result === null) {
-        return ErrorServiceResult(
-          "there is a conflict concurrent request at the moment! try refresh!"
-        );
-      }
-      result = await friendshipmodel.updateOne(
-        {
-          _id: friendshipId,
-        },
-        {
-          $set: {
-            status: 4,
-          },
-        }
-      );
-
-      return SuccessServiceResult(result);
-    } catch (error: any) {
-      return ErrorServiceResult(error.message);
-    }
-  },
+  //for a blocked friendship, receiverId is the person who blocked
   block: async function (blockServiceParameter: BlockServiceParameter) {
     const { friendshipId, currentUserId, friendId } = blockServiceParameter;
-    let result: any;
+
     try {
-      result = await friendshipmodel.findOne({
-        _id: friendshipId,
-      });
+      const friendship = await friendshipmodel.findOne(
+        friendshipId
+          ? { _id: friendshipId, ...belongsTo(currentUserId) }
+          : between(currentUserId, friendId)
+      );
 
-      if (result !== null && result.status === 2)
-        return ErrorServiceResult(
-          `There is b a conflict concurrent request! try refresh! `
-        );
-
-      if (!result) {
-        result = await friendshipmodel.create({
+      if (friendship === null && !friendshipId) {
+        const result = await friendshipmodel.create({
           receiverId: currentUserId,
           status: 2,
           initiatorId: friendId,
@@ -229,60 +199,39 @@ export const friendshipService = {
         return SuccessServiceResult(result);
       }
 
-      if (result.receiverId.toString() === currentUserId) {
-        result = await friendshipmodel.updateOne(
-          {
-            _id: result._id,
+      if (friendship === null || friendship.status === 2)
+        return ErrorServiceResult(CONFLICT_MESSAGE);
+
+      const blockedUserId =
+        friendship.receiverId.toString() === currentUserId
+          ? friendship.initiatorId
+          : friendship.receiverId;
+      const result = await friendshipmodel.updateOne(
+        { _id: friendship._id },
+        {
+          $set: {
+            receiverId: currentUserId,
+            initiatorId: blockedUserId,
+            status: 2,
           },
-          {
-            $set: {
-              status: 2,
-            },
-          }
-        );
-      } else {
-        let oldReceipent = result.receiverId;
-        result = await friendshipmodel.updateOne(
-          {
-            _id: result._id,
-          },
-          {
-            $set: {
-              receiverId: currentUserId,
-              initiatorId: oldReceipent,
-              status: 2,
-            },
-          }
-        );
-      }
+        }
+      );
 
       return SuccessServiceResult(result);
     } catch (error) {
       return ErrorServiceResult(error);
     }
   },
-  unblock: async function (blockServiceParameter: UnblockServiceParameter) {
-    const { friendshipId, currentUserId } = blockServiceParameter;
-    let result: any;
-    try {
-      result = await friendshipmodel.findOne({
-        _id: friendshipId,
-      });
-      if (result !== null && result.status === 4)
-        return ErrorServiceResult(
-          `There is a conflict concurrent request! try refresh! `
-        );
+  //only the person who blocked can unblock
+  unblock: async function (unblockServiceParameter: FriendshipActionParameter) {
+    const { friendshipId, currentUserId } = unblockServiceParameter;
 
-      result = await friendshipmodel.updateOne(
-        {
-          _id: result._id,
-        },
-        {
-          $set: {
-            status: 4,
-          },
-        }
+    try {
+      const result = await friendshipmodel.findOneAndUpdate(
+        { _id: friendshipId, status: 2, receiverId: currentUserId },
+        { $set: { status: 4 } }
       );
+      if (result === null) return ErrorServiceResult(CONFLICT_MESSAGE);
 
       return SuccessServiceResult(result);
     } catch (error) {

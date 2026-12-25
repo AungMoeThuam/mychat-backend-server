@@ -7,8 +7,9 @@ import { friendshipService } from "../service/friendshipService";
 import friendshipmodel from "../model/friendshipModel";
 
 const friendshipController = {
-  checkFriendOrNot: async function (req: Request, res: Response) {
-    const { roomId, friendId, currentUserId } = req.body;
+  checkFriendOrNot: async function (req: CustomRequest, res: Response) {
+    const { roomId, friendId } = req.body;
+    const currentUserId = req.encodedToken._id;
 
     try {
       const result = await friendshipService.checkFriendOrNot(
@@ -27,14 +28,14 @@ const friendshipController = {
     }
   },
 
-  request: async function (req: Request, res: Response) {
-    const { requesterId, receipentId, friendshipId } = req.body;
+  request: async function (req: CustomRequest, res: Response) {
+    const { receipentId } = req.body;
+    const currentUserId = req.encodedToken._id;
 
     try {
       const result = await friendshipService.request({
+        currentUserId,
         receipentId,
-        requesterId,
-        friendshipId,
       });
 
       if (result.error)
@@ -43,7 +44,7 @@ const friendshipController = {
       sockets.get(receipentId)?.forEach((socket) => {
         socket.emit("request", {
           receipent: receipentId,
-          requester: requesterId,
+          requester: currentUserId,
           status: 1,
         });
         socket.emit("friendRelationUpdate", "request");
@@ -54,24 +55,24 @@ const friendshipController = {
       return res.status(500).json(ErrorResponse(error.message));
     }
   },
-  accept: async function (req: Request, res: Response) {
-    const { requesterId, receipentId, friendshipId } = req.body;
+  accept: async function (req: CustomRequest, res: Response) {
+    const { friendshipId } = req.body;
+    const currentUserId = req.encodedToken._id;
 
     try {
       const result = await friendshipService.accept({
-        receipentId,
-        requesterId,
         friendshipId,
+        currentUserId,
       });
 
       if (result.error)
         return res.status(400).json(ErrorResponse(result.error.message));
 
       sockets
-        .get(requesterId)
+        .get(result.data.initiatorId.toString())
         ?.forEach((socket) => socket.emit("accept", "acceptedByFriend"));
       sockets
-        .get(receipentId)
+        .get(currentUserId)
         ?.forEach((socket) => socket.emit("accept", "acceptedByYou"));
 
       return res
@@ -81,13 +82,13 @@ const friendshipController = {
       return res.status(404).json(ErrorResponse(error.message));
     }
   },
-  reject: async function (req: Request, res: Response) {
-    const { requesterId, receipentId, friendshipId } = req.body;
+  reject: async function (req: CustomRequest, res: Response) {
+    const { friendshipId } = req.body;
+    const currentUserId = req.encodedToken._id;
     try {
       const result = await friendshipService.reject({
-        receipentId,
-        requesterId,
         friendshipId,
+        currentUserId,
       });
 
       if (result.error)
@@ -99,18 +100,24 @@ const friendshipController = {
     }
   },
 
-  unfriend: async function (req: Request, res: Response) {
-    const { friendId, userId, friendshipId } = req.body;
+  unfriend: async function (req: CustomRequest, res: Response) {
+    const { friendshipId } = req.body;
+    const userId = req.encodedToken._id;
     try {
       const result = await friendshipService.unfriend({
-        friendId,
-        userId,
         friendshipId,
+        currentUserId: userId,
       });
 
       if (result.error) {
         return res.status(401).json(ErrorResponse(result.error.message));
       }
+
+      const { initiatorId, receiverId } = result.data;
+      const friendId =
+        initiatorId.toString() === userId
+          ? receiverId.toString()
+          : initiatorId.toString();
 
       sockets.get(friendId)?.forEach((socket) => {
         socket.emit("unfriend");
@@ -127,8 +134,9 @@ const friendshipController = {
       return res.status(404).json(ErrorResponse(error.message));
     }
   },
-  block: async function (req: Request, res: Response) {
-    const { friendshipId, currentUserId, friendId } = req.body;
+  block: async function (req: CustomRequest, res: Response) {
+    const { friendshipId, friendId } = req.body;
+    const currentUserId = req.encodedToken._id;
     try {
       const result = await friendshipService.block({
         friendshipId,
@@ -144,8 +152,9 @@ const friendshipController = {
       res.status(404).json(ErrorResponse("error in block!"));
     }
   },
-  unblock: async function (req: Request, res: Response) {
-    const { friendshipId, currentUserId } = req.body;
+  unblock: async function (req: CustomRequest, res: Response) {
+    const { friendshipId } = req.body;
+    const currentUserId = req.encodedToken._id;
     try {
       const result = await friendshipService.unblock({
         friendshipId,
@@ -332,9 +341,9 @@ const friendshipController = {
       res.status(500).json(ErrorResponse("internal server error!"));
     }
   },
-  getRequestFriendList: async function (req: Request<{ id: string }>, res: Response) {
+  getRequestFriendList: async function (req: CustomRequest, res: Response) {
     let result: any;
-    const { id: userId } = req.params;
+    const userId = req.encodedToken._id;
     try {
       result = await friendshipmodel.aggregate([
         {
@@ -403,9 +412,9 @@ const friendshipController = {
       res.status(404).json(ErrorResponse("error in getting pending list!"));
     }
   },
-  getPendingList: async function (req: Request<{ id: string }>, res: Response) {
+  getPendingList: async function (req: CustomRequest, res: Response) {
     let result: any;
-    const { id: userId } = req.params;
+    const userId = req.encodedToken._id;
     try {
       result = await friendshipmodel.aggregate([
         {
@@ -474,10 +483,9 @@ const friendshipController = {
       res.status(404).json(ErrorResponse(error.message));
     }
   },
-  getBlockFriendList: async function (req: Request<{ id: string }>, res: Response) {
+  getBlockFriendList: async function (req: CustomRequest, res: Response) {
     let result: any;
-    const { id: userId } = req.params;
-    console.log(userId);
+    const userId = req.encodedToken._id;
     try {
       result = await friendshipmodel.aggregate([
         {

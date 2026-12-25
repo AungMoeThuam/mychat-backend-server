@@ -12,21 +12,18 @@ import { fileStoragePath } from "../utils/fileStoragePath";
 type getMessagesParameter = {
   roomId: string;
   currentUserId: string;
-  friendId: string;
   lastMessageId?: string;
 };
 
 type DeleteMessageParameter = {
-  roomId: string;
   userId: string;
-  friendId: string;
   messageId: string;
 };
 
 const messageService = {
   getMessages: async function (parameter: getMessagesParameter) {
     try {
-      const { roomId, currentUserId, friendId } = parameter;
+      const { roomId, currentUserId } = parameter;
       let messages: any[] = [];
       let oldMessages: any[] = [];
 
@@ -100,7 +97,7 @@ const messageService = {
   },
   getMessagesByPagination: async function (parameter: getMessagesParameter) {
     try {
-      const { roomId, currentUserId, friendId, lastMessageId } = parameter;
+      const { roomId, currentUserId, lastMessageId } = parameter;
       let messages: any[] = [];
       let unReadMessages: any[] = [];
 
@@ -199,11 +196,13 @@ const messageService = {
     deleteMessageParameter: DeleteMessageParameter
   ) {
     try {
-      const { roomId, userId, friendId, messageId } = deleteMessageParameter;
+      const { userId, messageId } = deleteMessageParameter;
 
       const result = await messagemodel.findOneAndDelete({
         _id: messageId,
+        senderId: userId,
       });
+      if (result === null) return ErrorServiceResult("message not found!");
 
       if (result.type !== "text") {
         await fs.rm(fileStoragePath + "/chats/" + result.content);
@@ -218,16 +217,18 @@ const messageService = {
     deleteMessageParameter: DeleteMessageParameter
   ) {
     try {
-      const { roomId, userId, friendId, messageId } = deleteMessageParameter;
+      const { userId, messageId } = deleteMessageParameter;
 
       const result = await messagemodel.findOneAndUpdate(
         {
           _id: messageId,
+          receiverId: userId,
         },
         {
           isDeletedByReceiver: true,
         }
       );
+      if (result === null) return ErrorServiceResult("message not found!");
 
       return SuccessServiceResult(result);
     } catch (error) {

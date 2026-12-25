@@ -1,16 +1,16 @@
 import { ErrorResponse, SuccessResponse } from "../utils/helper";
 import { Request, Response } from "express";
 import { sockets } from "../utils/store";
+import { CustomRequest } from "../utils/types";
 import messageService from "../service/messageService";
 
 const messageController = {
-  getMessages: async function (req: Request, res: Response) {
+  getMessages: async function (req: CustomRequest, res: Response) {
     try {
-      const { roomId, currentUserId, friendId } = req.body;
+      const { roomId } = req.body;
       const { data, error } = await messageService.getMessages({
         roomId,
-        currentUserId,
-        friendId,
+        currentUserId: req.encodedToken._id,
       });
 
       if (error)
@@ -23,18 +23,19 @@ const messageController = {
       return res.status(500).json(ErrorResponse("Internal server error!"));
     }
   },
-  deleteOneMessageBySender: async function (req: Request, res: Response) {
+  deleteOneMessageBySender: async function (req: CustomRequest, res: Response) {
     try {
-      const { roomId, userId, friendId, messageId } = req.body;
+      const { messageId } = req.body;
+      const userId = req.encodedToken._id;
 
       const { data, error } = await messageService.deleteMessageBySender({
-        roomId,
         userId,
-        friendId,
         messageId,
       });
 
       if (error) return res.status(401).json(ErrorResponse(error.message));
+
+      const friendId = data.receiverId.toString();
 
       sockets.get(userId)?.forEach((socket) =>
         socket.emit("deleteMessage", {
@@ -54,18 +55,19 @@ const messageController = {
       return res.status(404).json(ErrorResponse(error));
     }
   },
-  deleteOneMessageByReceiver: async function (req: Request, res: Response) {
+  deleteOneMessageByReceiver: async function (req: CustomRequest, res: Response) {
     try {
-      const { roomId, userId, friendId, messageId } = req.body;
+      const { messageId } = req.body;
+      const userId = req.encodedToken._id;
 
       const { data, error } = await messageService.deleteMessageByReceiver({
-        roomId,
         userId,
-        friendId,
         messageId,
       });
 
       if (error) return res.status(404).json(ErrorResponse(error.message));
+
+      const friendId = data.senderId.toString();
 
       sockets.get(userId)?.forEach((socket) =>
         socket.emit("deleteMessage", {
@@ -87,13 +89,12 @@ const messageController = {
       return res.status(404).json(ErrorResponse(error));
     }
   },
-  getMessagesByPagination: async function (req: Request, res: Response) {
+  getMessagesByPagination: async function (req: CustomRequest, res: Response) {
     try {
-      const { roomId, currentUserId, friendId, lastMessageId } = req.body;
+      const { roomId, lastMessageId } = req.body;
       const { data, error } = await messageService.getMessagesByPagination({
         roomId,
-        currentUserId,
-        friendId,
+        currentUserId: req.encodedToken._id,
         lastMessageId,
       });
       if (error) return res.status(404).send(error);

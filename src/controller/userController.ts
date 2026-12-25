@@ -93,13 +93,13 @@ const userController = {
       return res.status(500).json(ErrorResponse(error.message));
     }
   },
-  searchPeople: async function (req: Request, res: Response) {
+  searchPeople: async function (req: CustomRequest, res: Response) {
     try {
-      const { name, userId } = req.query;
+      const { name } = req.query;
 
       const result = await userService.searchPeople({
         searchName: name.toString(),
-        theUserWhoSearchID: userId.toString(),
+        theUserWhoSearchID: req.encodedToken._id,
       });
 
       if (result.error) {

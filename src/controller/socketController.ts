@@ -142,6 +142,8 @@ async function ioConnection(
 
     socket.on("call", async (data) => {
       const { calleeId } = data;
+      if (!(await friendshipService.areFriends(currentUserId, calleeId)))
+        return;
       const caller = await usermodel.findById(currentUserId, { name: 1 });
       const call = {
         ...data,
@@ -151,23 +153,31 @@ async function ioConnection(
       sockets?.get(calleeId)?.forEach((e) => e.emit("call", call));
     });
 
-    socket.on("answer", (data) => {
+    socket.on("answer", async (data) => {
       const { callerId } = data;
+      if (!(await friendshipService.areFriends(currentUserId, callerId)))
+        return;
       const answer = { ...data, calleeId: currentUserId };
       sockets?.get(callerId)?.forEach((e) => e.emit("answer", answer));
     });
 
-    socket.on("end-call", ({ targetUserId }) => {
+    socket.on("end-call", async ({ targetUserId }) => {
+      if (!(await friendshipService.areFriends(currentUserId, targetUserId)))
+        return;
       sockets?.get(targetUserId)?.forEach((e) => e.emit("end-call"));
     });
 
-    socket.on("turn-off-video", (data) => {
+    socket.on("turn-off-video", async (data) => {
       const { targetUserId } = data;
+      if (!(await friendshipService.areFriends(currentUserId, targetUserId)))
+        return;
       sockets.get(targetUserId)?.forEach((e) => e.emit("turn-off-video"));
     });
 
-    socket.on("turn-on-video", (data) => {
+    socket.on("turn-on-video", async (data) => {
       const { targetUserId } = data;
+      if (!(await friendshipService.areFriends(currentUserId, targetUserId)))
+        return;
       sockets.get(targetUserId)?.forEach((e) => e.emit("turn-on-video"));
     });
 

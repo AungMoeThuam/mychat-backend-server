@@ -124,7 +124,7 @@ Both return `token`, `currentUserId`, `profilePhoto` and `username`.
 | Method | Path | Input |
 | --- | --- | --- |
 | GET | `/api/user/:id` | User ID in the path |
-| POST | `/api/users/search` | **Query string:** `name`, `userId` |
+| POST | `/api/users/search` | **Query string:** `name` |
 | PUT | `/api/user/name/update` | `userId`, `newUsername` |
 | PUT | `/api/user/password/update` | `userId`, `oldPassword`, `newPassword` |
 | PUT | `/api/user/email/update` | `userId`, `oldEmail`, `newEmail`, `password` |
@@ -134,18 +134,18 @@ Both return `token`, `currentUserId`, `profilePhoto` and `username`.
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
 | POST | `/api/friends` | None | Friends of the token's user, with last message and unread count |
-| GET | `/api/friends/requests/:id` | None | Requests received by the user |
-| GET | `/api/friends/pendings/:id` | None | Requests sent by the user |
-| GET | `/api/friends/blocks/:id` | None | People blocked by the user |
-| POST | `/api/friends/check/friend` | `roomId`, `friendId`, `currentUserId` | Check a friendship and return the friend |
-| POST | `/api/friends/request` | `requesterId`, `receipentId` | Send a request |
-| POST | `/api/friends/accept` | `requesterId`, `receipentId`, `friendshipId` | Accept a request |
-| POST | `/api/friends/reject` | `friendshipId` | Reject a request |
-| POST | `/api/friends/unfriend` | `userId`, `friendId`, `friendshipId` | Remove a friend |
-| POST | `/api/friends/block` | `currentUserId`, `friendId`, `friendshipId` | Block a person |
-| POST | `/api/friends/unblock` | `currentUserId`, `friendshipId` | Unblock a person |
+| GET | `/api/friends/requests/:id` | None | Requests received by the token's user; `:id` is ignored |
+| GET | `/api/friends/pendings/:id` | None | Requests sent by the token's user; `:id` is ignored |
+| GET | `/api/friends/blocks/:id` | None | People blocked by the token's user; `:id` is ignored |
+| POST | `/api/friends/check/friend` | `roomId` | Check a friendship and return the friend |
+| POST | `/api/friends/request` | `receipentId` | Send a request |
+| POST | `/api/friends/accept` | `friendshipId` | Accept a request you received |
+| POST | `/api/friends/reject` | `friendshipId` | Reject a request you received, or cancel one you sent |
+| POST | `/api/friends/unfriend` | `friendshipId` | Remove a friend |
+| POST | `/api/friends/block` | `friendId`, `friendshipId` (if there is one) | Block a person |
+| POST | `/api/friends/unblock` | `friendshipId` | Unblock a person you blocked |
 
-`receipentId` is the spelling the API expects.
+`receipentId` is the spelling the API expects. Friend, message and search routes identify the current user by the token and ignore any other user ID sent for them.
 
 ### Messages
 
@@ -153,10 +153,10 @@ A `roomId` is the ID of the friendship between the two users.
 
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
-| POST | `/api/messages` | `roomId`, `currentUserId`, `friendId` | Latest 20 messages |
-| POST | `/api/messages/v1` | `roomId`, `currentUserId`, `friendId`, `lastMessageId` | 20 messages before `lastMessageId`; send `""` for the first page |
-| DELETE | `/api/messages/bysender` | `roomId`, `userId`, `friendId`, `messageId` | Delete the message and its media file |
-| DELETE | `/api/messages/byreceiver` | `roomId`, `userId`, `friendId`, `messageId` | Mark the message as deleted by the receiver |
+| POST | `/api/messages` | `roomId` | Latest 20 messages |
+| POST | `/api/messages/v1` | `roomId`, `lastMessageId` | 20 messages before `lastMessageId`; send `""` for the first page |
+| DELETE | `/api/messages/bysender` | `messageId` | Delete a message you sent and its media file |
+| DELETE | `/api/messages/byreceiver` | `messageId` | Mark a message you received as deleted |
 
 Fetching messages also marks the current user's unread messages in that room as seen.
 
@@ -211,9 +211,9 @@ The token can also be sent as an `Authorization: Bearer <token>` header. Without
 | `leave_room_event` | `roomId` | Leave a chat |
 | `message` | `{ friendshipId, content, type, temporaryMessageId }` | Send a message; use `type: "text"` for text |
 | `start-typing`, `stop-typing` | `{ roomId }` | Update the typing indicator |
-| `call` | `{ calleeId, ... }` | Relay a call to the callee |
-| `answer` | `{ callerId, ... }` | Relay an answer to the caller |
-| `end-call`, `turn-on-video`, `turn-off-video` | `{ targetUserId }` | Relay a call state change |
+| `call` | `{ calleeId, ... }` | Relay a call to the callee, who must be a friend |
+| `answer` | `{ callerId, ... }` | Relay an answer to the caller, who must be a friend |
+| `end-call`, `turn-on-video`, `turn-off-video` | `{ targetUserId }` | Relay a call state change to a friend |
 
 ### Server to client
 
@@ -254,7 +254,6 @@ These describe the current code. Review the security items before deploying it p
 
 - Passwords are stored and compared in plain text.
 - JWTs have no expiry.
-- Most routes trust user IDs sent by the client instead of checking them against the token. Message deletion does not check who owns the message.
 - Files under `/resources` can be opened without a token.
 - `/api/fileupload` uses the `x-filename` value as a path without sanitising it, and sets no file type or size limit.
 
