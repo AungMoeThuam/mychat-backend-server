@@ -5,16 +5,24 @@ import { friendshipService } from "../service/friendshipService";
 import friendshipmodel from "../model/friendshipModel";
 import messagemodel from "../model/messageModel";
 import { mongoose } from "../config/dbConnection";
+import usermodel from "../model/userModel";
 import userController from "./userController";
+import { socketAuthMiddleware } from "../middleware/socketAuthMiddleware";
 
 async function ioConnection(
   ioServer: socketio.Server,
   sockets: Map<String, Array<Socket>>,
   activeUserList: Array<any>
 ) {
+  ioServer.use(socketAuthMiddleware);
+
   ioServer.on("connection", (socket: Socket & extra) => {
+    // the user from the verified token, never an ID sent by the client
+    const currentUserId: string = socket.userId;
+
     // offline or online status events
-    socket.on("active", async ({ userId: id }) => {
+    socket.on("active", async () => {
+      const id = currentUserId;
       let result = await userController.getConversationList(id);
 
       result = result.map((user) => ({ friendId: user.friendId.toString() }));
@@ -60,7 +68,6 @@ async function ioConnection(
         );
       });
 
-      socket.userId = id;
       let length = activeUserList.filter((userId) => userId == id).length;
 
       if (length == 0) {
@@ -81,8 +88,22 @@ async function ioConnection(
 
     //chating events
     socket.on("joinroom", async (data) => {
-      const { roomId, userId, friendId } = data;
-      console.log("join-room ", data);
+      const { roomId } = data;
+      const userId = currentUserId;
+      if (typeof roomId !== "string" || !mongoose.isValidObjectId(roomId))
+        return;
+
+      //only the two users of a friendship can join its room
+      const friendship = await friendshipmodel.findOne({
+        _id: roomId,
+        $or: [{ initiatorId: userId }, { receiverId: userId }],
+      });
+      if (!friendship) return;
+
+      const friendId =
+        friendship.initiatorId.toString() === userId
+          ? friendship.receiverId.toString()
+          : friendship.initiatorId.toString();
       socket.join(roomId);
 
       //getting unreadmessage count of the user who just joins the chat with his friend
@@ -119,14 +140,21 @@ async function ioConnection(
       }
     });
 
-    socket.on("call", (data) => {
+    socket.on("call", async (data) => {
       const { calleeId } = data;
-      sockets?.get(calleeId)?.forEach((e) => e.emit("call", data));
+      const caller = await usermodel.findById(currentUserId, { name: 1 });
+      const call = {
+        ...data,
+        callerId: currentUserId,
+        callerName: caller?.name,
+      };
+      sockets?.get(calleeId)?.forEach((e) => e.emit("call", call));
     });
 
     socket.on("answer", (data) => {
       const { callerId } = data;
-      sockets?.get(callerId)?.forEach((e) => e.emit("answer", data));
+      const answer = { ...data, calleeId: currentUserId };
+      sockets?.get(callerId)?.forEach((e) => e.emit("answer", answer));
     });
 
     socket.on("end-call", ({ targetUserId }) => {
@@ -147,7 +175,7 @@ async function ioConnection(
       const result = await friendshipService.checkFriendOrNot(
         data.friendshipId,
         data.receiverId,
-        data.senderId
+        currentUserId
       );
 
       if (result.error)
@@ -155,7 +183,8 @@ async function ioConnection(
           status: "error",
           message: result.error,
         });
-      let activeSocketsOfUser = sockets.get(data.receiverId);
+      const receiverId = result.data?._id.toString();
+      let activeSocketsOfUser = sockets.get(receiverId);
       let isReceiverOffline = true;
 
       let isInChat = false;
@@ -167,7 +196,7 @@ async function ioConnection(
       }
       let temporaryMessageId = data.temporaryMessageId;
       delete data.temporaryMessageId;
-      let validateMessage = { ...data };
+      let validateMessage = { ...data, senderId: currentUserId, receiverId };
 
       let res: any;
       if (isReceiverOffline) {
@@ -214,7 +243,7 @@ async function ioConnection(
 
         //emit to receiver
         sockets
-          .get(data.receiverId)
+          .get(receiverId)
           ?.forEach((s) => s.emit("newmessage", newMsg));
       });
 
@@ -224,21 +253,23 @@ async function ioConnection(
     // socket.on("leaveroom", (data) => {});
     socket.on("leave_room_event", (roomId) => socket.leave(roomId));
 
-    //socket showing typing events when chatting
-    socket.on(Events.START_TYPING, (data) =>
-      socket.in(data.roomId).emit(Events.START_TYPING)
-    );
-    socket.on(Events.STOP_TYPING, (data) =>
-      socket.in(data.roomId).emit(Events.STOP_TYPING)
-    );
+    //socket showing typing events when chatting, only for rooms this user joined
+    socket.on(Events.START_TYPING, (data) => {
+      if (socket.rooms.has(data.roomId))
+        socket.in(data.roomId).emit(Events.START_TYPING);
+    });
+    socket.on(Events.STOP_TYPING, (data) => {
+      if (socket.rooms.has(data.roomId))
+        socket.in(data.roomId).emit(Events.STOP_TYPING);
+    });
 
     //socket on disconnect
     socket.on("disconnect", () => {
       //getting the current active sockets of that disconnected user
       let activeSocketsOfUser = sockets.get(socket.userId);
 
-      //checking whether the disconnected user has active sockets
-      if (activeSocketsOfUser) {
+      //checking whether this socket was registered as active
+      if (activeSocketsOfUser?.includes(socket)) {
         //checking whether the disconnected user has more than 1  active socket
         if (activeSocketsOfUser.length > 1) {
           //if so, then remove the disconnected socket

@@ -186,7 +186,7 @@ Most errors use this format:
 
 ## Socket.IO events
 
-Connect using the path `/io/`, then emit `active` to register the user:
+Connect using the path `/io/` with the login token, then emit `active` to register the user as online:
 
 ```js
 import { io } from "socket.io-client";
@@ -194,19 +194,22 @@ import { io } from "socket.io-client";
 const socket = io("http://localhost:5000", {
   path: "/io/",
   withCredentials: true,
+  auth: { token },
 });
 
-socket.on("connect", () => socket.emit("active", { userId }));
+socket.on("connect", () => socket.emit("active"));
 ```
+
+The token can also be sent as an `Authorization: Bearer <token>` header. Without a valid token the connection is refused with a `connect_error` event whose message is `Unauthorized`. The server identifies the user by the token and ignores the user's own ID, and the caller name, in event payloads.
 
 ### Client to server
 
 | Event | Payload | Purpose |
 | --- | --- | --- |
-| `active` | `{ userId }` | Register as online and mark waiting messages as delivered |
-| `joinroom` | `{ roomId, userId, friendId }` | Open a chat and mark its messages as seen |
+| `active` | None | Register as online and mark waiting messages as delivered |
+| `joinroom` | `{ roomId }` | Open a chat the user belongs to and mark its messages as seen |
 | `leave_room_event` | `roomId` | Leave a chat |
-| `message` | `{ senderId, receiverId, friendshipId, content, type, temporaryMessageId }` | Send a message; use `type: "text"` for text |
+| `message` | `{ friendshipId, content, type, temporaryMessageId }` | Send a message; use `type: "text"` for text |
 | `start-typing`, `stop-typing` | `{ roomId }` | Update the typing indicator |
 | `call` | `{ calleeId, ... }` | Relay a call to the callee |
 | `answer` | `{ callerId, ... }` | Relay an answer to the caller |
@@ -252,7 +255,6 @@ These describe the current code. Review the security items before deploying it p
 - Passwords are stored and compared in plain text.
 - JWTs have no expiry.
 - Most routes trust user IDs sent by the client instead of checking them against the token. Message deletion does not check who owns the message.
-- Socket.IO connections are not authenticated.
 - Files under `/resources` can be opened without a token.
 - `/api/fileupload` uses the `x-filename` value as a path without sanitising it, and sets no file type or size limit.
 
