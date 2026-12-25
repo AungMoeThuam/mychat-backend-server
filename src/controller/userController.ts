@@ -11,11 +11,11 @@ import { mongoose } from "../config/dbConnection";
 import { CustomRequest } from "../utils/types";
 
 interface User {
-  firstName: String;
-  lastName: String;
-  email: String;
-  phone: String;
-  password: String;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  password: string;
 }
 
 // Rejects objects such as { $ne: null } that MongoDB would treat as operators

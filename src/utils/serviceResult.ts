@@ -1,6 +1,3 @@
-import { MongoError, MongoServerError } from "mongodb";
-import { MongooseError } from "mongoose";
-
 function ServiceLevelError(message: string) {
   return {
     message,

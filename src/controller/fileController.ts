@@ -73,7 +73,7 @@ const fileController = {
             },
           },
           {
-            new: true,
+            returnDocument: "after",
           }
         ).select("-password");
 

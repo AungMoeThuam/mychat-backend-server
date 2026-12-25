@@ -4,7 +4,6 @@ import {
   ErrorServiceResult,
   SuccessServiceResult,
 } from "../utils/serviceResult";
-import { MongoServerError } from "mongodb";
 import usermodel from "../model/userModel";
 import bcrypt from "bcryptjs";
 
@@ -16,11 +15,11 @@ interface SearchPeopleParameter {
 }
 
 interface User {
-  firstName: String;
-  lastName: String;
-  email: String;
-  phone: String;
-  password: String;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  password: string;
 }
 
 export const userService = {
@@ -141,10 +140,7 @@ export const userService = {
   },
   register: async function (newUser: User) {
     try {
-      const password = await bcrypt.hash(
-        newUser.password.toString(),
-        SALT_ROUNDS
-      );
+      const password = await bcrypt.hash(newUser.password, SALT_ROUNDS);
       const user = await usermodel.create({ ...newUser, password });
       const result = await user.save();
 

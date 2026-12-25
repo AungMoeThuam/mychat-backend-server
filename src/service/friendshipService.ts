@@ -36,7 +36,7 @@ export const friendshipService = {
     currentUserId: string
   ) {
     try {
-      let result = await friendshipmodel.findOne({
+      const result = await friendshipmodel.findOne({
         _id: roomId,
       });
 
@@ -47,24 +47,24 @@ export const friendshipService = {
       }
 
       const isFriend =
-        result.receiverId == currentUserId ||
-        result.initiatorId == currentUserId;
+        result.receiverId.toString() === currentUserId ||
+        result.initiatorId.toString() === currentUserId;
 
       if (isFriend === false)
         return ErrorServiceResult("You are not friend with him!");
 
       let friId =
-        result.receiverId == currentUserId
+        result.receiverId.toString() === currentUserId
           ? result.initiatorId
           : result.receiverId;
-      result = await usermodel.findOne(
+      const friend = await usermodel.findOne(
         {
           _id: friId,
         },
         { email: 0, password: 0, phone: 0, __v: 0 }
       );
 
-      return SuccessServiceResult(result);
+      return SuccessServiceResult(friend);
     } catch (error) {
       return ErrorServiceResult(error);
     }

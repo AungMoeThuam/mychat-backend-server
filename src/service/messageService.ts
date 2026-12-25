@@ -1,4 +1,3 @@
-import { ObjectId } from "mongodb";
 import { mongoose } from "../config/dbConnection";
 
 import {
@@ -37,8 +36,8 @@ const messageService = {
 
       if (checkFriendshipIsExisted) {
         const pass =
-          checkFriendshipIsExisted.receiverId == currentUserId ||
-          checkFriendshipIsExisted.initiatorId == currentUserId;
+          checkFriendshipIsExisted.receiverId.toString() === currentUserId ||
+          checkFriendshipIsExisted.initiatorId.toString() === currentUserId;
 
         if (pass === false)
           return ErrorServiceResult("you are not friend with this person!");
@@ -111,8 +110,8 @@ const messageService = {
 
       if (checkFriendshipIsExisted) {
         const pass =
-          checkFriendshipIsExisted.receiverId == currentUserId ||
-          checkFriendshipIsExisted.initiatorId == currentUserId;
+          checkFriendshipIsExisted.receiverId.toString() === currentUserId ||
+          checkFriendshipIsExisted.initiatorId.toString() === currentUserId;
 
         if (pass === false)
           return ErrorServiceResult("you are not friend with this person!");
