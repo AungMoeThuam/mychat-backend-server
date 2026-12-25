@@ -112,7 +112,7 @@ const userController = {
     }
   },
 
-  getUser: async function (req: Request, res: Response) {
+  getUser: async function (req: Request<{ id: string }>, res: Response) {
     try {
       const userId = req.params.id;
       const { data, error } = await userService.getUser(userId);

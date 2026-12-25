@@ -332,7 +332,7 @@ const friendshipController = {
       res.status(500).json(ErrorResponse("internal server error!"));
     }
   },
-  getRequestFriendList: async function (req: Request, res: Response) {
+  getRequestFriendList: async function (req: Request<{ id: string }>, res: Response) {
     let result: any;
     const { id: userId } = req.params;
     try {
@@ -403,7 +403,7 @@ const friendshipController = {
       res.status(404).json(ErrorResponse("error in getting pending list!"));
     }
   },
-  getPendingList: async function (req: Request, res: Response) {
+  getPendingList: async function (req: Request<{ id: string }>, res: Response) {
     let result: any;
     const { id: userId } = req.params;
     try {
@@ -474,7 +474,7 @@ const friendshipController = {
       res.status(404).json(ErrorResponse(error.message));
     }
   },
-  getBlockFriendList: async function (req: Request, res: Response) {
+  getBlockFriendList: async function (req: Request<{ id: string }>, res: Response) {
     let result: any;
     const { id: userId } = req.params;
     console.log(userId);

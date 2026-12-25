@@ -14,13 +14,13 @@ Backend for the MyChat application: a REST API and Socket.IO server for one-to-o
 
 ## Tech stack
 
-TypeScript, Node.js, Express 4, Socket.IO 4, MongoDB with Mongoose 8, Multer, and fluent-ffmpeg.
+TypeScript, Node.js, Express 5, Socket.IO 4, MongoDB with Mongoose 9, Multer, and fluent-ffmpeg.
 
 ## Getting started
 
 ### Prerequisites
 
-- Node.js and npm (install, build and startup were checked with Node.js 22)
+- Node.js 20.19 or newer and npm (tested with Node.js 26)
 - A MongoDB server and a user that can access the database
 - [FFmpeg](https://ffmpeg.org/) with `libx264`, available on your `PATH` (needed for `.mp4` uploads)
 
@@ -63,7 +63,7 @@ SECRETKEY=replace_with_a_long_random_string
 npm run dev
 ```
 
-This runs the server with `ts-node` and restarts it when a `.ts` file in `src` changes. To check that it is up, request `GET /server`, which returns `{"message":"server is running!"}`. This does not check the database: the server starts even if the MongoDB connection fails, so look for the connection message in the logs too.
+This runs the server with `tsx` and restarts it when a `.ts` file in `src` changes. To check that it is up, request `GET /server`, which returns `{"message":"server is running!"}`. This does not check the database: the server starts even if the MongoDB connection fails, so look for the connection message in the logs too.
 
 ### Scripts
 
@@ -72,7 +72,7 @@ This runs the server with `ts-node` and restarts it when a `.ts` file in `src` c
 | `npm run dev` | Start the development server |
 | `npm run build` | Compile TypeScript to `dist/` |
 
-There is no `start` script or test suite. After a build, the server can be started with `node dist/index.js`, but video uploads fail in that mode (see [Known limitations](#known-limitations)).
+There is no `start` script or test suite. After a build, the server can be started with `node dist/index.js`.
 
 ## Project structure
 
@@ -258,7 +258,6 @@ These describe the current code. Review the security items before deploying it p
 
 **Functionality**
 
-- `.mp4` uploads fail when running the compiled build, because the worker is loaded by its `.ts` filename.
 - `GET /api/videoplay/:videoname` reads from `src/storage/chats`, but uploads are saved in `storage/chats`. Use `/resources/chats/<filename>` instead.
 - `GET /api/messages/:roomId` ignores the path parameter and reads the request body. Use `POST /api/messages` instead.
 - Online users and sockets are kept in memory, so presence is lost on restart and is not shared between server instances.

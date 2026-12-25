@@ -104,7 +104,7 @@ const fileController = {
       let workerFilePath = path.join(
         __dirname,
         "../",
-        "/worker-threads/fileCompressingWorker.ts"
+        "/worker-threads/fileCompressingWorker.js"
       );
       let worker = new Worker(workerFilePath, {
         workerData: {
