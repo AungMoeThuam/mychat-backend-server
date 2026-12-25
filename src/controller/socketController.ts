@@ -20,8 +20,18 @@ async function ioConnection(
     // the user from the verified token, never an ID sent by the client
     const currentUserId: string = socket.userId;
 
+    // An error in a handler must never stop the server
+    const onEvent = (event: string, handler: (data: any) => unknown) =>
+      socket.on(event, async (data) => {
+        try {
+          await handler(data ?? {});
+        } catch (error) {
+          console.error(`Socket event "${event}" failed:`, error);
+        }
+      });
+
     // offline or online status events
-    socket.on("active", async () => {
+    onEvent("active", async () => {
       const id = currentUserId;
       let result = await userController.getConversationList(id);
 
@@ -87,7 +97,7 @@ async function ioConnection(
     });
 
     //chating events
-    socket.on("joinroom", async (data) => {
+    onEvent("joinroom", async (data) => {
       const { roomId } = data;
       const userId = currentUserId;
       if (typeof roomId !== "string" || !mongoose.isValidObjectId(roomId))
@@ -115,7 +125,6 @@ async function ioConnection(
         },
       });
 
-      console.log(" seen ", unreadMessageCount);
       if (unreadMessageCount.length > 0) {
         //if there is a count of unread messages, then update all of them into seen status
         await messagemodel.updateMany(
@@ -131,8 +140,6 @@ async function ioConnection(
           }
         );
 
-        console.log("sockets ", sockets);
-        console.log("there is a count ", sockets.get(friendId));
         //then emit the event to inform the friend that the unread message are now seen by the user who just joins the chat
         sockets
           .get(friendId)
@@ -140,7 +147,7 @@ async function ioConnection(
       }
     });
 
-    socket.on("call", async (data) => {
+    onEvent("call", async (data) => {
       const { calleeId } = data;
       if (!(await friendshipService.areFriends(currentUserId, calleeId)))
         return;
@@ -153,7 +160,7 @@ async function ioConnection(
       sockets?.get(calleeId)?.forEach((e) => e.emit("call", call));
     });
 
-    socket.on("answer", async (data) => {
+    onEvent("answer", async (data) => {
       const { callerId } = data;
       if (!(await friendshipService.areFriends(currentUserId, callerId)))
         return;
@@ -161,37 +168,52 @@ async function ioConnection(
       sockets?.get(callerId)?.forEach((e) => e.emit("answer", answer));
     });
 
-    socket.on("end-call", async ({ targetUserId }) => {
+    onEvent("end-call", async ({ targetUserId }) => {
       if (!(await friendshipService.areFriends(currentUserId, targetUserId)))
         return;
       sockets?.get(targetUserId)?.forEach((e) => e.emit("end-call"));
     });
 
-    socket.on("turn-off-video", async (data) => {
+    onEvent("turn-off-video", async (data) => {
       const { targetUserId } = data;
       if (!(await friendshipService.areFriends(currentUserId, targetUserId)))
         return;
       sockets.get(targetUserId)?.forEach((e) => e.emit("turn-off-video"));
     });
 
-    socket.on("turn-on-video", async (data) => {
+    onEvent("turn-on-video", async (data) => {
       const { targetUserId } = data;
       if (!(await friendshipService.areFriends(currentUserId, targetUserId)))
         return;
       sockets.get(targetUserId)?.forEach((e) => e.emit("turn-on-video"));
     });
 
-    socket.on("message", async (data) => {
+    onEvent("message", async (data) => {
+      //only these fields can be set by the client
+      const { friendshipId, receiverId: friendId, content, type } = data;
+      const { temporaryMessageId } = data;
+      if (
+        typeof friendshipId !== "string" ||
+        !mongoose.isValidObjectId(friendshipId) ||
+        typeof content !== "string" ||
+        typeof type !== "string" ||
+        !content
+      )
+        return socket.emit("error", {
+          status: "error",
+          message: "Invalid message!",
+        });
+
       const result = await friendshipService.checkFriendOrNot(
-        data.friendshipId,
-        data.receiverId,
+        friendshipId,
+        friendId,
         currentUserId
       );
 
       if (result.error)
         return socket.emit("error", {
           status: "error",
-          message: result.error,
+          message: result.error.message,
         });
       const receiverId = result.data?._id.toString();
       let activeSocketsOfUser = sockets.get(receiverId);
@@ -201,12 +223,16 @@ async function ioConnection(
       if (activeSocketsOfUser && activeSocketsOfUser.length > 0) {
         isReceiverOffline = false;
         isInChat = activeSocketsOfUser.every((item) =>
-          item.rooms.has(data.friendshipId)
+          item.rooms.has(friendshipId)
         );
       }
-      let temporaryMessageId = data.temporaryMessageId;
-      delete data.temporaryMessageId;
-      let validateMessage = { ...data, senderId: currentUserId, receiverId };
+      const validateMessage = {
+        senderId: currentUserId,
+        receiverId,
+        friendshipId,
+        content,
+        type,
+      };
 
       let res: any;
       if (isReceiverOffline) {
@@ -226,49 +252,37 @@ async function ioConnection(
         });
       }
 
-      Promise.all([res]).then((value) => {
-        let msg = value[0];
-        let newMsg = {
-          senderId: msg.senderId,
-          receiverId: msg.receiverId,
-          friendshipId: msg.friendshipId,
-          content: msg.content,
-          type: msg.type,
-          isDeletedByReceiver: msg.isDeletedByReceiver,
-          createdAt: msg.createdAt,
-          messageId: msg._id,
-          deliveryStatus: msg.deliveryStatus,
-          temporaryMessageId,
-        };
+      const newMsg = {
+        senderId: res.senderId,
+        receiverId: res.receiverId,
+        friendshipId: res.friendshipId,
+        content: res.content,
+        type: res.type,
+        isDeletedByReceiver: res.isDeletedByReceiver,
+        createdAt: res.createdAt,
+        messageId: res._id,
+        deliveryStatus: res.deliveryStatus,
+        temporaryMessageId,
+      };
 
-        //emit to users in the room
-        ioServer.to(data.friendshipId.toString()).emit(Events.MESSAGE, newMsg);
+      //emit to users in the room
+      ioServer.to(friendshipId).emit(Events.MESSAGE, newMsg);
 
-        // socket.emit("message-sending-status", {
-        //   status: "success",
-        //   temporaryMessageId: temporaryMessageId,
-        // });
+      socket.emit("newNotification", newMsg); // emit to the sender itself
 
-        socket.emit("newNotification", newMsg); // emit to the sender itself
-
-        //emit to receiver
-        sockets
-          .get(receiverId)
-          ?.forEach((s) => s.emit("newmessage", newMsg));
-      });
-
-      // socket.emit("message");
+      //emit to receiver
+      sockets.get(receiverId)?.forEach((s) => s.emit("newmessage", newMsg));
     });
 
     // socket.on("leaveroom", (data) => {});
-    socket.on("leave_room_event", (roomId) => socket.leave(roomId));
+    onEvent("leave_room_event", (roomId) => socket.leave(roomId));
 
     //socket showing typing events when chatting, only for rooms this user joined
-    socket.on(Events.START_TYPING, (data) => {
+    onEvent(Events.START_TYPING, (data) => {
       if (socket.rooms.has(data.roomId))
         socket.in(data.roomId).emit(Events.START_TYPING);
     });
-    socket.on(Events.STOP_TYPING, (data) => {
+    onEvent(Events.STOP_TYPING, (data) => {
       if (socket.rooms.has(data.roomId))
         socket.in(data.roomId).emit(Events.STOP_TYPING);
     });

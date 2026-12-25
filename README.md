@@ -228,7 +228,7 @@ The token can also be sent as an `Authorization: Bearer <token>` header. Without
 | `start-typing`, `stop-typing` | The other user started or stopped typing |
 | `request`, `accept`, `unfriend`, `friendRelationUpdate` | A friendship changed |
 | `call`, `answer`, `end-call`, `turn-on-video`, `turn-off-video` | Relayed call events |
-| `error` | The message was rejected because the users are not friends |
+| `error` | The message was rejected because it is invalid or the users are not friends: `{ status, message }` |
 
 ## Data model
 
