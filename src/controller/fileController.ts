@@ -7,6 +7,7 @@ import usermodel from "../model/userModel";
 import { Worker } from "worker_threads";
 import path from "path";
 import { fileStoragePath } from "../utils/fileStoragePath";
+import { CustomRequest } from "../utils/types";
 const imageTypes = [
   "image/jpeg",
   "image/png",
@@ -42,7 +43,7 @@ let m = multer({
 let upload = m.single("uploadPhoto");
 
 const fileController = {
-  uploadProfilePhoto: async function (req: Request, res: Response) {
+  uploadProfilePhoto: async function (req: CustomRequest, res: Response) {
     upload(req, res, async function (err) {
       if (err instanceof MulterError)
         return res.status(500).json(ErrorResponse("Multer error!"));
@@ -51,14 +52,15 @@ const fileController = {
 
       try {
         let file = req.file;
+        const userId = req.encodedToken._id;
 
         const oldResult = await usermodel.findOne({
-          _id: req.body.userId,
+          _id: userId,
         });
 
         const result = await usermodel.findOneAndUpdate(
           {
-            _id: req.body.userId,
+            _id: userId,
           },
           {
             $set: {
@@ -73,7 +75,7 @@ const fileController = {
           {
             new: true,
           }
-        );
+        ).select("-password");
 
         if (oldResult.profilePhoto.path !== undefined)
           await fsPromise.rm(

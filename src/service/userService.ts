@@ -6,6 +6,9 @@ import {
 } from "../utils/serviceResult";
 import { MongoServerError } from "mongodb";
 import usermodel from "../model/userModel";
+import bcrypt from "bcryptjs";
+
+const SALT_ROUNDS = 10;
 
 interface SearchPeopleParameter {
   searchName: string;
@@ -138,7 +141,11 @@ export const userService = {
   },
   register: async function (newUser: User) {
     try {
-      const user = await usermodel.create(newUser);
+      const password = await bcrypt.hash(
+        newUser.password.toString(),
+        SALT_ROUNDS
+      );
+      const user = await usermodel.create({ ...newUser, password });
       const result = await user.save();
 
       return SuccessServiceResult(result);
@@ -153,8 +160,13 @@ export const userService = {
     try {
       const result = await usermodel.findOne({
         email: user.email,
-        // password: user.password,
       });
+      if (
+        !result?.password ||
+        !(await bcrypt.compare(user.password, result.password))
+      )
+        return SuccessServiceResult(null);
+
       return SuccessServiceResult(result);
     } catch (error) {
       return ErrorServiceResult(error);
@@ -202,24 +214,15 @@ export const userService = {
   }) {
     try {
       const { oldPassword, newPassword, userId } = changePasswordInfo;
-      let result: any;
+      const user = await usermodel.findById(userId);
+      if (
+        !user?.password ||
+        !(await bcrypt.compare(oldPassword, user.password))
+      )
+        return ErrorServiceResult("incorrect password!");
 
-      result = await usermodel.findOneAndUpdate(
-        {
-          _id: userId,
-          password: oldPassword,
-        },
-        {
-          $set: {
-            password: newPassword,
-          },
-        },
-        {
-          returnDocument: "after",
-        }
-      );
-      console.log(" result ", result);
-      if (result === null) return ErrorServiceResult("incorrect password!");
+      user.password = await bcrypt.hash(newPassword, SALT_ROUNDS);
+      const result = await user.save();
 
       return SuccessServiceResult(result);
     } catch (error) {
@@ -234,20 +237,16 @@ export const userService = {
   }) {
     try {
       const { oldEmail, newEmail, userId, password } = changeEmailInfo;
-      let result: any;
-      result = await usermodel.findOne({ email: oldEmail, password });
-      if (!result) return ErrorServiceResult("Information incorrect!");
+      const user = await usermodel.findById(userId);
+      if (
+        !user?.password ||
+        user.email !== oldEmail ||
+        !(await bcrypt.compare(password, user.password))
+      )
+        return ErrorServiceResult("Information incorrect!");
 
-      result = await usermodel.findOneAndUpdate(
-        {
-          _id: userId,
-        },
-        {
-          $set: {
-            email: newEmail,
-          },
-        }
-      );
+      user.email = newEmail;
+      const result = await user.save();
 
       return SuccessServiceResult(result);
     } catch (error) {

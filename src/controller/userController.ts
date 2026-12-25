@@ -8,6 +8,7 @@ import jwt from "jsonwebtoken";
 import { userService } from "../service/userService";
 import friendshipmodel from "../model/friendshipModel";
 import { mongoose } from "../config/dbConnection";
+import { CustomRequest } from "../utils/types";
 
 interface User {
   firstName: String;
@@ -17,11 +18,14 @@ interface User {
   password: String;
 }
 
+// Rejects objects such as { $ne: null } that MongoDB would treat as operators
+const isFilledString = (value: unknown) =>
+  typeof value === "string" && value.trim() !== "";
+
 const userController = {
   registerUser: async function (req: Request, res: Response) {
     try {
-      console.log(req.body);
-      let validate = true;
+      let validate = [req.body.email, req.body.password].every(isFilledString);
       if (Object.keys(req.body).length === 0) {
         validate = false;
       }
@@ -62,11 +66,16 @@ const userController = {
     try {
       const { email, password } = req.body;
 
+      if (![email, password].every(isFilledString))
+        return res
+          .status(400)
+          .json(ErrorResponse("information not completed!"));
+
       const { data, error } = await userService.login({ email, password });
 
       if (error) return res.status(400).json(ErrorResponse(error.message));
 
-      if (data === null || password !== data.password)
+      if (data === null)
         return res.status(404).json(ErrorResponse("Wrong information! !"));
 
       let token = jwt.sign(
@@ -122,9 +131,11 @@ const userController = {
       return res.status(500).json(ErrorResponse(error.message));
     }
   },
-  updateUsername: async function (req: Request, res: Response) {
+  updateUsername: async function (req: CustomRequest, res: Response) {
     try {
-      const { userId, newUsername } = req.body;
+      const userId = req.encodedToken._id;
+      const { newUsername } = req.body;
+
       const { data, error } = await userService.changeUsername({
         userId,
         newUsername,
@@ -140,9 +151,16 @@ const userController = {
       return res.status(500).json(ErrorResponse(error.message));
     }
   },
-  updatePassword: async function (req: Request, res: Response) {
+  updatePassword: async function (req: CustomRequest, res: Response) {
     try {
-      const { userId, oldPassword, newPassword } = req.body;
+      const userId = req.encodedToken._id;
+      const { oldPassword, newPassword } = req.body;
+
+      if (![oldPassword, newPassword].every(isFilledString))
+        return res
+          .status(400)
+          .json(ErrorResponse("information not completed!"));
+
       const { data, error } = await userService.changePassword({
         userId,
         oldPassword,
@@ -159,9 +177,16 @@ const userController = {
       return res.status(500).json(ErrorResponse(error.message));
     }
   },
-  updateEmail: async function (req: Request, res: Response) {
+  updateEmail: async function (req: CustomRequest, res: Response) {
     try {
-      const { userId, password, newEmail, oldEmail } = req.body;
+      const userId = req.encodedToken._id;
+      const { password, newEmail, oldEmail } = req.body;
+
+      if (![password, newEmail, oldEmail].every(isFilledString))
+        return res
+          .status(400)
+          .json(ErrorResponse("information not completed!"));
+
       const { data, error } = await userService.changeEmail({
         userId,
         newEmail,
