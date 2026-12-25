@@ -126,40 +126,35 @@ const fileController = {
     });
   },
   uploadFile: async function (req: Request, res: Response) {
-    const fileName = req.headers["x-filename"];
-    if (!fileService.isSafeFileName(fileName))
-      return res.status(400).json(ErrorResponse("invalid file name!"));
+    const originalName = req.headers["x-filename"];
+    if (typeof originalName !== "string" || !originalName)
+      return res.status(400).json(ErrorResponse("file name is missing!"));
 
     if (Number(req.headers["content-length"]) > MAX_CHAT_FILE_SIZE)
       return res.status(413).json(ErrorResponse(CHAT_FILE_TOO_LARGE));
 
+    const fileName = fileService.createFileName(originalName);
     const isVideoFile = path.extname(fileName) === ".mp4";
     const uploadFolder = isVideoFile ? "temp" : "chats";
-    if (fs.existsSync(fileService.getFilePath("chats", fileName)))
-      return res.status(409).json(ErrorResponse("file already exists!"));
 
     try {
       await pipeline(
         req,
         limitFileSize(),
-        // "wx" fails instead of replacing an existing file
-        fs.createWriteStream(fileService.getFilePath(uploadFolder, fileName), {
-          flags: "wx",
-        })
+        fs.createWriteStream(fileService.getFilePath(uploadFolder, fileName))
       );
     } catch (error) {
-      if (error.code === "EEXIST")
-        return res.status(409).json(ErrorResponse("file already exists!"));
-
       await fileService.deleteFile(uploadFolder, fileName);
       return res.status(500).json(ErrorResponse("error in file upload!"));
     }
 
-    if (!isVideoFile) return res.status(200).json({ status: "success" });
+    if (!isVideoFile)
+      return res.status(200).json({ status: "success", fileName });
 
     const isCompressed = await compressVideo(fileName);
     await fileService.deleteFile("temp", fileName);
-    if (isCompressed) return res.status(200).json({ status: "success" });
+    if (isCompressed)
+      return res.status(200).json({ status: "success", fileName });
 
     await fileService.deleteFile("chats", fileName);
     return res.status(404).json(ErrorResponse("error in file upload!"));

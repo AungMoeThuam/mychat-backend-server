@@ -7,6 +7,7 @@ import {
 import friendshipmodel from "../model/friendshipModel";
 import messagemodel from "../model/messageModel";
 import { fileService } from "./fileService";
+import { createFileLink } from "../utils/fileLink";
 
 type getMessagesParameter = {
   roomId: string;
@@ -14,12 +15,36 @@ type getMessagesParameter = {
   lastMessageId?: string;
 };
 
-type DeleteMessageParameter = {
+type MessageParameter = {
   userId: string;
   messageId: string;
 };
 
+// The link to a message's file, or undefined for a text message
+export const getFileUrl = (message: { type?: string; content?: string }) =>
+  message.type !== "text" && message.content
+    ? createFileLink(message.content)
+    : undefined;
+
+const addFileUrls = (messages: any[]) =>
+  messages.map((message) => ({ ...message, fileUrl: getFileUrl(message) }));
+
 const messageService = {
+  getFileLink: async function (parameter: MessageParameter) {
+    try {
+      const { userId, messageId } = parameter;
+      const message = await messagemodel.findOne({
+        _id: messageId,
+        $or: [{ senderId: userId }, { receiverId: userId }],
+      });
+      const fileUrl = message && getFileUrl(message);
+      if (!fileUrl) return ErrorServiceResult("file not found!");
+
+      return SuccessServiceResult({ fileUrl });
+    } catch (error) {
+      return ErrorServiceResult(error);
+    }
+  },
   getMessages: async function (parameter: getMessagesParameter) {
     try {
       const { roomId, currentUserId } = parameter;
@@ -89,7 +114,7 @@ const messageService = {
           },
         ])
         .limit(20);
-      return SuccessServiceResult(messages.reverse());
+      return SuccessServiceResult(addFileUrls(messages.reverse()));
     } catch (error) {
       return ErrorServiceResult(error);
     }
@@ -186,13 +211,13 @@ const messageService = {
         },
       ]);
 
-      return SuccessServiceResult(messages.reverse());
+      return SuccessServiceResult(addFileUrls(messages.reverse()));
     } catch (error) {
       return ErrorServiceResult(error);
     }
   },
   deleteMessageBySender: async function (
-    deleteMessageParameter: DeleteMessageParameter
+    deleteMessageParameter: MessageParameter
   ) {
     try {
       const { userId, messageId } = deleteMessageParameter;
@@ -217,7 +242,7 @@ const messageService = {
     }
   },
   deleteMessageByReceiver: async function (
-    deleteMessageParameter: DeleteMessageParameter
+    deleteMessageParameter: MessageParameter
   ) {
     try {
       const { userId, messageId } = deleteMessageParameter;

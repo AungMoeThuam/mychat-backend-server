@@ -72,6 +72,7 @@ This runs the server with `tsx` and restarts it when a `.ts` file in `src` chang
 | --- | --- |
 | `npm run dev` | Start the development server |
 | `npm run build` | Compile TypeScript to `dist/` |
+| `npm run rename-chat-files` | Give chat files from older versions a random name and update their messages. Back up the database and `storage/` first. After a build, use `node dist/scripts/renameChatFiles.js` |
 
 There is no `start` script or test suite. After a build, the server can be started with `node dist/index.js`.
 
@@ -97,7 +98,7 @@ If `storage/` does not exist in the project root, it is created at startup with 
 
 | Folder | Contents | Public URL |
 | --- | --- | --- |
-| `storage/chats` | Media sent in messages | `/resources/chats/<filename>` |
+| `storage/chats` | Media sent in messages | `/resources/chats/<filename>`, only with a signed link (see [Files](#files)) |
 | `storage/profiles` | Profile photos | `/resources/profiles/<filename>` |
 | `storage/temp` | Videos waiting for compression | None |
 
@@ -157,6 +158,7 @@ A `roomId` is the ID of the friendship between the two users.
 | Method | Path | Body | Description |
 | --- | --- | --- | --- |
 | POST | `/api/messages` | `roomId` | Latest 20 messages |
+| POST | `/api/messages/file-link` | `messageId` | A new link to the message's file: `{ fileUrl }` |
 | POST | `/api/messages/v1` | `roomId`, `lastMessageId` | 20 messages before `lastMessageId`; send `""` for the first page |
 | DELETE | `/api/messages/bysender` | `messageId` | Delete a message you sent and its media file |
 | DELETE | `/api/messages/byreceiver` | `messageId` | Mark a message you received as deleted |
@@ -167,10 +169,12 @@ Fetching messages also marks the current user's unread messages in that room as 
 
 | Method | Path | Input |
 | --- | --- | --- |
-| POST | `/api/fileupload` | Raw file as the body, up to 100 MB, with its name in the `x-filename` header. The name cannot contain a path or belong to an existing file |
+| POST | `/api/fileupload` | Raw file as the body, up to 100 MB, with its original name in the `x-filename` header |
 | POST | `/api/profileupload` | `multipart/form-data` with an `uploadPhoto` file (JPEG, PNG, WebP, GIF or SVG, up to 5 MB) |
 
-`/api/fileupload` only stores the file. To send it in a chat, emit a `message` event with the filename as `content`. Files ending in `.mp4` are compressed before the response is sent; other files are saved as they are.
+`/api/fileupload` stores the file under a random name, keeps its extension, and returns `{ status, fileName }`. To send the file in a chat, emit a `message` event with that `fileName` as `content`.
+
+Messages with a file include a `fileUrl`, a signed link that works for 24 to 25 hours. Only the two users of the chat can get one, but anyone who has a link can open it until it expires. Changing `SECRETKEY` ends all links. Files ending in `.mp4` are compressed before the response is sent; other files are saved as they are.
 
 ### Errors
 
@@ -257,7 +261,7 @@ These describe the current code. Review the security items before deploying it p
 **Security**
 
 - Failed logins are counted in memory, so the counts are lost on restart and are not shared between server instances.
-- Files under `/resources` can be opened without a token.
+- Profile photos can be opened without a token, and a chat file link works for anyone who has it until it expires.
 - `/api/fileupload` accepts any file type.
 
 **Functionality**

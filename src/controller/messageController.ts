@@ -23,6 +23,15 @@ const messageController = {
       return res.status(500).json(ErrorResponse("Internal server error!"));
     }
   },
+  getFileLink: async function (req: CustomRequest, res: Response) {
+    const { data, error } = await messageService.getFileLink({
+      userId: req.encodedToken._id,
+      messageId: req.body.messageId,
+    });
+    if (error) return res.status(404).json(ErrorResponse(error.message));
+
+    return res.status(200).json(data);
+  },
   deleteOneMessageBySender: async function (req: CustomRequest, res: Response) {
     try {
       const { messageId } = req.body;

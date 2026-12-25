@@ -2,6 +2,7 @@ import socketio, { Socket } from "socket.io";
 import { extra } from "../utils/store";
 import Events from "../utils/events";
 import { friendshipService } from "../service/friendshipService";
+import { getFileUrl } from "../service/messageService";
 import friendshipmodel from "../model/friendshipModel";
 import messagemodel from "../model/messageModel";
 import { mongoose } from "../config/dbConnection";
@@ -249,6 +250,7 @@ async function ioConnection(
         receiverId: res.receiverId,
         friendshipId: res.friendshipId,
         content: res.content,
+        fileUrl: getFileUrl(res),
         type: res.type,
         isDeletedByReceiver: res.isDeletedByReceiver,
         createdAt: res.createdAt,

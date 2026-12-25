@@ -4,6 +4,7 @@ const messageRoute = Router();
 
 messageRoute.get("/messages/:roomId", messageController.getMessages);
 messageRoute.post("/messages", messageController.getMessages);
+messageRoute.post("/messages/file-link", messageController.getFileLink);
 messageRoute.delete(
   "/messages/bysender",
   messageController.deleteOneMessageBySender

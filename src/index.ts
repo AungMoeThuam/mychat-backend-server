@@ -12,6 +12,7 @@ import fileRoute from "./route/fileRoute";
 import messageRoute from "./route/messageRoute";
 import cookieParser from "cookie-parser";
 import { authMiddleware } from "./middleware/authMiddleware";
+import { fileLinkMiddleware } from "./middleware/fileLinkMiddleware";
 import authRoute from "./route/authRoute";
 import { fileStoragePath } from "./utils/fileStoragePath";
 import setupStorageFolder from "./config/setupFileStorageFolder";
@@ -62,6 +63,7 @@ const staticOptions = {
 };
 app.use(
   "/resources/chats",
+  fileLinkMiddleware,
   express.static(fileStoragePath + "/chats/", staticOptions)
 );
 app.use(
