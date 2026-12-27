@@ -174,7 +174,7 @@ Fetching messages also marks the current user's unread messages in that room as 
 
 `/api/fileupload` stores the file under a random name, keeps its extension, and returns `{ status, fileName }`. To send the file in a chat, emit a `message` event with that `fileName` as `content`.
 
-Messages with a file include a `fileUrl`, a signed link that works for 24 to 25 hours. Only the two users of the chat can get one, but anyone who has a link can open it until it expires. Changing `SECRETKEY` ends all links. Files ending in `.mp4` are compressed before the response is sent; other files are saved as they are.
+Messages with a file include a `fileUrl`, a signed link that works for 24 to 25 hours. Only the two users of the chat can get one, but anyone who has a link can open it until it expires. Changing `SECRETKEY` ends all links. Files ending in `.mp4` are compressed before the response is sent, but an H.264 original is kept if compression does not make it smaller; other files are saved as they are.
 
 ### Errors
 

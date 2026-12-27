@@ -152,6 +152,14 @@ const fileController = {
       return res.status(200).json({ status: "success", fileName });
 
     const isCompressed = await compressVideo(fileName);
+    if (isCompressed) {
+      try {
+        await fileService.keepSmallerVideo(fileName);
+      } catch (error) {
+        // the compressed video can still be used
+        console.error("Comparing video sizes failed:", error);
+      }
+    }
     await fileService.deleteFile("temp", fileName);
     if (isCompressed)
       return res.status(200).json({ status: "success", fileName });
